@@ -1,0 +1,12 @@
+# 個人便利貼資料（避免把自己的待辦事項上傳到 GitHub）
+notes.json
+notes.json.tmp
+
+# 編譯輸出與暫存舊版執行檔（建議改用 GitHub Releases 發布 StickyNotes.exe）
+StickyNotes.exe
+StickyNotes.old*.exe
+.write_probe_*
+
+# Windows 系統暫存檔
+Thumbs.db
+Desktop.ini
