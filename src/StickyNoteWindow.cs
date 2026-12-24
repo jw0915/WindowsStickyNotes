@@ -677,6 +677,26 @@ namespace WindowsStickyNotes
             SetPinned(!Data.IsPinned);
         }
 
+        public void FocusNewItemInput()
+        {
+            if (WindowState == WindowState.Minimized)
+            {
+                WindowState = WindowState.Normal;
+            }
+            if (!Data.IsPinned)
+            {
+                // Momentarily lift to foreground so Windows reliably brings the new note to the front
+                Topmost = true;
+                Topmost = false;
+            }
+            Activate();
+            if (_newItemBox != null)
+            {
+                _newItemBox.Focus();
+                Keyboard.Focus(_newItemBox);
+            }
+        }
+
         public void SetPinned(bool pinned)
         {
             Data.IsPinned = pinned;

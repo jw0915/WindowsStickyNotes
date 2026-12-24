@@ -166,12 +166,12 @@ namespace WindowsStickyNotes
 
         public void AddNewNoteNear(StickyNoteWindow reference)
         {
-            Rect area = SystemParameters.WorkArea;
-            double left = reference != null ? reference.Left + 36 : area.Left + 80;
-            double top = reference != null ? reference.Top + 36 : area.Top + 80;
+            const double noteW = 320;
+            const double noteH = 370;
 
-            if (left + 310 > area.Right) left = area.Left + 60;
-            if (top + 360 > area.Bottom) top = area.Top + 60;
+            double left;
+            double top;
+            FindNonOverlappingPosition(noteW, noteH, reference, out left, out top);
 
             NoteTheme theme = ThemeCatalog.GetByIndex(_windows.Count);
             StickyNoteData data = new StickyNoteData
@@ -181,13 +181,159 @@ namespace WindowsStickyNotes
                 IsPinned = false,
                 Left = left,
                 Top = top,
-                Width = 310,
-                Height = 360
+                Width = noteW,
+                Height = noteH
             };
 
             StickyNoteWindow win = CreateWindowFromData(data);
-            win.Activate();
+            win.FocusNewItemInput();
             NotifyNoteMetadataChanged();
+        }
+
+        public void FindNonOverlappingPosition(double noteW, double noteH, StickyNoteWindow reference, out double bestLeft, out double bestTop)
+        {
+            Rect area = SystemParameters.WorkArea;
+            const double gap = 16;
+
+            List<Rect> occupied = new List<Rect>();
+            for (int i = 0; i < _windows.Count; i++)
+            {
+                StickyNoteWindow w = _windows[i];
+                if (w.WindowState == WindowState.Minimized) continue;
+                double rw = w.ActualWidth > 0 ? w.ActualWidth : (w.Width > 0 ? w.Width : noteW);
+                double rh = w.ActualHeight > 0 ? w.ActualHeight : (w.Height > 0 ? w.Height : noteH);
+                occupied.Add(new Rect(w.Left, w.Top, rw, rh));
+            }
+
+            double minX = area.Left + gap;
+            double minY = area.Top + gap;
+            double maxX = Math.Max(minX, area.Right - noteW - gap);
+            double maxY = Math.Max(minY, area.Bottom - noteH - gap);
+
+            double refCenterX = reference != null
+                ? reference.Left + (reference.Width > 0 ? reference.Width : noteW) / 2.0
+                : area.Right - noteW / 2.0 - gap;
+            double refCenterY = reference != null
+                ? reference.Top + (reference.Height > 0 ? reference.Height : noteH) / 2.0
+                : area.Top + noteH / 2.0 + gap;
+
+            // Priority 1: Directly adjacent to the reference note (Right, Left, Below, Above)
+            if (reference != null)
+            {
+                double rw = reference.ActualWidth > 0 ? reference.ActualWidth : (reference.Width > 0 ? reference.Width : noteW);
+                double rh = reference.ActualHeight > 0 ? reference.ActualHeight : (reference.Height > 0 ? reference.Height : noteH);
+                double[,] adj = new double[,]
+                {
+                    { reference.Left + rw + gap, reference.Top },
+                    { reference.Left - noteW - gap, reference.Top },
+                    { reference.Left, reference.Top + rh + gap },
+                    { reference.Left, reference.Top - noteH - gap }
+                };
+
+                for (int i = 0; i < 4; i++)
+                {
+                    double cx = adj[i, 0];
+                    double cy = adj[i, 1];
+                    if (cx >= area.Left + 4 && cx + noteW <= area.Right - 4 &&
+                        cy >= area.Top + 4 && cy + noteH <= area.Bottom - 4)
+                    {
+                        if (ComputeOverlapArea(new Rect(cx, cy, noteW, noteH), occupied, gap * 0.5) <= 0.1)
+                        {
+                            bestLeft = cx;
+                            bestTop = cy;
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // Priority 2: Search clean non-overlapping positions across the work area,
+            // preferring the spot closest to the reference note (or neatly aligned on grid).
+            bool foundZeroOverlap = false;
+            double bestDist = double.MaxValue;
+            double minOverlap = double.MaxValue;
+            bestLeft = minX;
+            bestTop = minY;
+
+            // Build candidate X and Y coordinates (neat right/left aligned grid + 32px scan)
+            List<double> xs = new List<double>();
+            List<double> ys = new List<double>();
+
+            for (double x = minX; x <= maxX; x += 32) xs.Add(x);
+            if (xs.Count == 0 || xs[xs.Count - 1] < maxX - 4) xs.Add(maxX);
+
+            for (double y = minY; y <= maxY; y += 32) ys.Add(y);
+            if (ys.Count == 0 || ys[ys.Count - 1] < maxY - 4) ys.Add(maxY);
+
+            for (int yi = 0; yi < ys.Count; yi++)
+            {
+                double cy = ys[yi];
+                for (int xi = 0; xi < xs.Count; xi++)
+                {
+                    double cx = xs[xi];
+                    Rect cand = new Rect(cx, cy, noteW, noteH);
+                    double overlap = ComputeOverlapArea(cand, occupied, 6.0);
+
+                    double ddx = (cx + noteW / 2.0) - refCenterX;
+                    double ddy = (cy + noteH / 2.0) - refCenterY;
+                    double distSq = ddx * ddx + ddy * ddy;
+
+                    if (overlap <= 0.1)
+                    {
+                        if (!foundZeroOverlap || distSq < bestDist)
+                        {
+                            foundZeroOverlap = true;
+                            bestDist = distSq;
+                            bestLeft = cx;
+                            bestTop = cy;
+                        }
+                    }
+                    else if (!foundZeroOverlap)
+                    {
+                        // Avoid landing on the exact same top-left corner as an existing note
+                        double penalty = 0;
+                        for (int k = 0; k < occupied.Count; k++)
+                        {
+                            if (Math.Abs(occupied[k].Left - cx) < 20 && Math.Abs(occupied[k].Top - cy) < 20)
+                            {
+                                penalty += 50000;
+                            }
+                        }
+                        double score = overlap + penalty;
+                        if (score < minOverlap || (Math.Abs(score - minOverlap) < 1.0 && distSq < bestDist))
+                        {
+                            minOverlap = score;
+                            bestDist = distSq;
+                            bestLeft = cx;
+                            bestTop = cy;
+                        }
+                    }
+                }
+            }
+        }
+
+        private static double ComputeOverlapArea(Rect candidate, List<Rect> occupied, double padding)
+        {
+            double total = 0;
+            for (int i = 0; i < occupied.Count; i++)
+            {
+                Rect o = occupied[i];
+                double oLeft = o.Left - padding;
+                double oTop = o.Top - padding;
+                double oRight = o.Right + padding;
+                double oBottom = o.Bottom + padding;
+
+                double ix1 = Math.Max(candidate.Left, oLeft);
+                double iy1 = Math.Max(candidate.Top, oTop);
+                double ix2 = Math.Min(candidate.Right, oRight);
+                double iy2 = Math.Min(candidate.Bottom, oBottom);
+
+                if (ix2 > ix1 && iy2 > iy1)
+                {
+                    total += (ix2 - ix1) * (iy2 - iy1);
+                }
+            }
+            return total;
         }
 
         public void RemoveNote(StickyNoteWindow win)
@@ -215,18 +361,14 @@ namespace WindowsStickyNotes
             if (targetCount > current)
             {
                 int toAdd = targetCount - current;
-                Rect area = SystemParameters.WorkArea;
+                StickyNoteWindow lastCreated = null;
                 for (int i = 0; i < toAdd; i++)
                 {
                     int idx = _windows.Count;
-                    int cols = Math.Max(1, (int)((area.Width - 40) / 330));
-                    int col = idx % cols;
-                    int row = idx / cols;
-
-                    double left = area.Left + 30 + col * 330;
-                    double top = area.Top + 30 + (row % 3) * 140;
-                    if (left + 310 > area.Right) left = area.Left + 40 + (idx * 28) % 240;
-                    if (top + 360 > area.Bottom) top = area.Top + 40 + (idx * 24) % 180;
+                    StickyNoteWindow refWin = _windows.Count > 0 ? _windows[_windows.Count - 1] : null;
+                    double left;
+                    double top;
+                    FindNonOverlappingPosition(320, 370, refWin, out left, out top);
 
                     NoteTheme theme = ThemeCatalog.GetByIndex(idx);
                     StickyNoteData data = new StickyNoteData
@@ -236,10 +378,14 @@ namespace WindowsStickyNotes
                         IsPinned = false,
                         Left = left,
                         Top = top,
-                        Width = 310,
-                        Height = 360
+                        Width = 320,
+                        Height = 370
                     };
-                    CreateWindowFromData(data);
+                    lastCreated = CreateWindowFromData(data);
+                }
+                if (lastCreated != null)
+                {
+                    lastCreated.FocusNewItemInput();
                 }
                 NotifyNoteMetadataChanged();
             }
