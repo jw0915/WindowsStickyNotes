@@ -299,5 +299,35 @@ namespace WindowsStickyNotes
 
             return new Viewbox { Width = size, Height = size, Child = c };
         }
+
+        /// <summary>
+        /// Draws a crisp 5-point star icon (星號) for marking important todo items.
+        /// Important: solid warm gold star. Normal: subtle outline star.
+        /// </summary>
+        public static UIElement CreateStarIcon(bool isImportant, double size)
+        {
+            Canvas c = new Canvas { Width = 24, Height = 24 };
+            Path p = new Path();
+            p.Data = Geometry.Parse(
+                "M 12,2.4 L 14.9,8.3 L 21.4,9.2 L 16.7,13.8 L 17.8,20.3 " +
+                "L 12,17.2 L 6.2,20.3 L 7.3,13.8 L 2.6,9.2 L 9.1,8.3 Z");
+            p.StrokeLineJoin = PenLineJoin.Round;
+
+            if (isImportant)
+            {
+                p.Fill = NoteTheme.CreateBrush("#F59E0B");
+                p.Stroke = NoteTheme.CreateBrush("#D97706");
+                p.StrokeThickness = 1.4;
+            }
+            else
+            {
+                p.Fill = Brushes.Transparent;
+                p.Stroke = NoteTheme.CreateBrush("#7A7A7A");
+                p.StrokeThickness = 1.7;
+            }
+
+            c.Children.Add(p);
+            return new Viewbox { Width = size, Height = size, Stretch = Stretch.Uniform, Child = c };
+        }
     }
 }

@@ -32,6 +32,8 @@ namespace WindowsStickyNotes
         private TextBlock _emptyHint;
         private TextBox _newItemBox;
         private TextBlock _newItemPlaceholder;
+        private Button _newItemStarButton;
+        private bool _newItemImportant;
         private Button _addItemButton;
         private TextBlock _statusText;
         private Button _clearDoneButton;
@@ -419,6 +421,20 @@ namespace WindowsStickyNotes
             DockPanel.SetDock(_addItemButton, Dock.Right);
             inputDock.Children.Add(_addItemButton);
 
+            _newItemStarButton = UiHelper.CreateHeaderIconButton(
+                UiHelper.CreateStarIcon(false, 14),
+                "標記為重要事項（星號）", 24, 24);
+            _newItemStarButton.Margin = new Thickness(0, 0, 4, 0);
+            _newItemStarButton.Opacity = 0.55;
+            _newItemStarButton.Click += delegate
+            {
+                _newItemImportant = !_newItemImportant;
+                UpdateNewItemStarVisual();
+                _newItemBox.Focus();
+            };
+            DockPanel.SetDock(_newItemStarButton, Dock.Left);
+            inputDock.Children.Add(_newItemStarButton);
+
             Grid textOverlay = new Grid();
             _newItemPlaceholder = new TextBlock();
             _newItemPlaceholder.Text = "輸入新事項，按 Enter 新增...";
@@ -691,6 +707,16 @@ namespace WindowsStickyNotes
             }
         }
 
+        private void UpdateNewItemStarVisual()
+        {
+            if (_newItemStarButton == null) return;
+            _newItemStarButton.Content = UiHelper.CreateStarIcon(_newItemImportant, 14);
+            _newItemStarButton.Opacity = _newItemImportant ? 1.0 : 0.55;
+            _newItemStarButton.ToolTip = _newItemImportant
+                ? "此新事項將標記為重要（點擊取消）"
+                : "將此新事項標記為重要（前面加星號）";
+        }
+
         private void AddNewTodoItem()
         {
             string text = _newItemBox.Text == null ? string.Empty : _newItemBox.Text.Trim();
@@ -700,9 +726,19 @@ namespace WindowsStickyNotes
                 return;
             }
 
-            TodoItemData item = new TodoItemData { Text = text, IsDone = false };
+            TodoItemData item = new TodoItemData
+            {
+                Text = text,
+                IsDone = false,
+                IsImportant = _newItemImportant
+            };
             Data.Items.Add(item);
             _newItemBox.Text = string.Empty;
+            if (_newItemImportant)
+            {
+                _newItemImportant = false;
+                UpdateNewItemStarVisual();
+            }
             RefreshItems();
             _controller.NotifyNoteMetadataChanged();
             _newItemBox.Focus();
@@ -725,11 +761,13 @@ namespace WindowsStickyNotes
 
             int total = Data.Items.Count;
             int doneCount = 0;
+            int importantCount = 0;
 
             for (int i = 0; i < total; i++)
             {
                 TodoItemData item = Data.Items[i];
                 if (item.IsDone) doneCount++;
+                if (item.IsImportant && !item.IsDone) importantCount++;
                 _itemsPanel.Children.Add(BuildTodoRow(item));
             }
 
@@ -738,6 +776,10 @@ namespace WindowsStickyNotes
             if (total == 0)
             {
                 _statusText.Text = "0 個事項";
+            }
+            else if (importantCount > 0)
+            {
+                _statusText.Text = string.Format("共 {0} 項 · ★ {1} 重要 · 已完成 {2}", total, importantCount, doneCount);
             }
             else
             {
@@ -875,19 +917,32 @@ namespace WindowsStickyNotes
                 IsChecked = item.IsDone,
                 Foreground = _theme.AccentBrush,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 2, 7, 0),
+                Margin = new Thickness(0, 2, 5, 0),
                 IsHitTestVisible = false,
                 Template = UiHelper.GetCheckBoxTemplate()
             };
             DockPanel.SetDock(cb, Dock.Left);
             dock.Children.Add(cb);
 
+            if (item.IsImportant)
+            {
+                UIElement starIcon = UiHelper.CreateStarIcon(true, 14);
+                FrameworkElement starFe = starIcon as FrameworkElement;
+                if (starFe != null)
+                {
+                    starFe.VerticalAlignment = VerticalAlignment.Top;
+                    starFe.Margin = new Thickness(0, 4, 5, 0);
+                }
+                DockPanel.SetDock(starIcon, Dock.Left);
+                dock.Children.Add(starIcon);
+            }
+
             // Item text
             TextBlock txt = new TextBlock
             {
                 Text = item.Text,
                 FontSize = 13.5,
-                FontWeight = FontWeights.Medium,
+                FontWeight = item.IsImportant && !item.IsDone ? FontWeights.SemiBold : FontWeights.Medium,
                 TextWrapping = TextWrapping.Wrap,
                 VerticalAlignment = VerticalAlignment.Center,
                 Padding = new Thickness(1, 1, 4, 1)
@@ -1175,7 +1230,7 @@ namespace WindowsStickyNotes
             cb.IsChecked = item.IsDone;
             cb.Foreground = _theme.AccentBrush;
             cb.VerticalAlignment = VerticalAlignment.Top;
-            cb.Margin = new Thickness(0, 2, 7, 0);
+            cb.Margin = new Thickness(0, 2, 3, 0);
             cb.Cursor = Cursors.Hand;
             cb.Template = UiHelper.GetCheckBoxTemplate();
             cb.Click += delegate
@@ -1186,6 +1241,23 @@ namespace WindowsStickyNotes
             };
             DockPanel.SetDock(cb, Dock.Left);
             rowDock.Children.Add(cb);
+
+            // Important star toggle button (★ / ☆) right in front of item text
+            Button starBtn = UiHelper.CreateHeaderIconButton(
+                UiHelper.CreateStarIcon(item.IsImportant, 14),
+                item.IsImportant ? "重要事項（點擊取消星號）" : "標記為重要事項（星號）",
+                20, 20);
+            starBtn.VerticalAlignment = VerticalAlignment.Top;
+            starBtn.Margin = new Thickness(0, 2, 5, 0);
+            starBtn.Opacity = item.IsImportant ? 1.0 : 0.25;
+            starBtn.Click += delegate
+            {
+                item.IsImportant = !item.IsImportant;
+                RefreshItems();
+                _controller.NotifyNoteMetadataChanged();
+            };
+            DockPanel.SetDock(starBtn, Dock.Left);
+            rowDock.Children.Add(starBtn);
 
             // Inline editable text (click to edit; click-and-drag to reorder)
             Grid textHost = new Grid();
@@ -1202,6 +1274,11 @@ namespace WindowsStickyNotes
             {
                 displayBlock.TextDecorations = TextDecorations.Strikethrough;
                 displayBlock.Foreground = NoteTheme.CreateBrush("#88000000");
+            }
+            else if (item.IsImportant)
+            {
+                displayBlock.FontWeight = FontWeights.SemiBold;
+                displayBlock.Foreground = NoteTheme.CreateBrush("#1F1F1F");
             }
             else
             {
@@ -1297,6 +1374,7 @@ namespace WindowsStickyNotes
                     rowBorder.Background = _theme.ItemHoverBrush;
                     delBtn.Visibility = Visibility.Visible;
                     dragGripWrap.Opacity = 0.85;
+                    if (!item.IsImportant) starBtn.Opacity = 0.85;
                 }
             };
             rowBorder.MouseLeave += delegate
@@ -1306,6 +1384,7 @@ namespace WindowsStickyNotes
                     rowBorder.Background = Brushes.Transparent;
                     delBtn.Visibility = Visibility.Hidden;
                     dragGripWrap.Opacity = 0.32;
+                    if (!item.IsImportant) starBtn.Opacity = 0.25;
                 }
             };
 

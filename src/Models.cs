@@ -21,11 +21,15 @@ namespace WindowsStickyNotes
         [DataMember]
         public bool IsDone { get; set; }
 
+        [DataMember]
+        public bool IsImportant { get; set; }
+
         public TodoItemData()
         {
             Id = Guid.NewGuid().ToString("N");
             Text = string.Empty;
             IsDone = false;
+            IsImportant = false;
         }
     }
 
