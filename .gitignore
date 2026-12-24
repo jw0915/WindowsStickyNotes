@@ -2,9 +2,10 @@
 notes.json
 notes.json.tmp
 
-# 編譯輸出與暫存舊版執行檔（建議改用 GitHub Releases 發布 StickyNotes.exe）
+# 編譯輸出、Release 壓縮檔與暫存舊版執行檔（建議改用 GitHub Releases 發布）
 StickyNotes.exe
 StickyNotes.old*.exe
+*.zip
 .write_probe_*
 
 # Windows 系統暫存檔

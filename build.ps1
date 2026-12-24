@@ -65,3 +65,17 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "編譯成功！輸出檔案：$outExe" -ForegroundColor Green
+
+# 同時打包成 ZIP 供 GitHub Releases 上傳（降低瀏覽器直接下載 .exe 的攔截機率）
+$outZip = Join-Path $scriptDir "WindowsStickyNotes.zip"
+if (Test-Path $outZip) {
+    Remove-Item $outZip -Force
+}
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::Open($outZip, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $outExe, "StickyNotes.exe", [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+} finally {
+    $zip.Dispose()
+}
+Write-Host "已打包 Release 壓縮檔：$outZip" -ForegroundColor Cyan

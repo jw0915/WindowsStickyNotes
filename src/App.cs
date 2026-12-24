@@ -482,6 +482,7 @@ namespace WindowsStickyNotes
             UpdateTrayAutoStartMenu();
 
             menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add("開啟資料備份資料夾", null, delegate { OpenDataFolder(); });
             menu.Items.Add("結束程式", null, delegate { ExitApplication(); });
 
             _trayIcon = new Forms.NotifyIcon();
@@ -561,6 +562,18 @@ namespace WindowsStickyNotes
                 {
                     NativeMethods.DestroyIcon(hIcon);
                 }
+            }
+        }
+
+        public void OpenDataFolder()
+        {
+            try
+            {
+                string dir = DataStore.GetStorageDirectory();
+                System.Diagnostics.Process.Start("explorer.exe", dir);
+            }
+            catch
+            {
             }
         }
 

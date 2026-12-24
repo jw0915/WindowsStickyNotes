@@ -174,45 +174,45 @@ namespace WindowsStickyNotes
     {
         private static readonly object _lock = new object();
 
-        public static string GetStoragePath()
+        public static string GetStorageDirectory()
         {
-            try
-            {
-                string asmLocation = System.Reflection.Assembly.GetExecutingAssembly().Location;
-                string exeDir = !string.IsNullOrEmpty(asmLocation)
-                    ? Path.GetDirectoryName(asmLocation)
-                    : AppDomain.CurrentDomain.BaseDirectory;
-                string candidate = Path.Combine(exeDir, "notes.json");
-                if (IsDirectoryWritable(exeDir))
-                {
-                    return candidate;
-                }
-            }
-            catch
-            {
-            }
-
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string dir = Path.Combine(appData, "WindowsStickyNotes");
             if (!Directory.Exists(dir))
             {
                 Directory.CreateDirectory(dir);
             }
-            return Path.Combine(dir, "notes.json");
+            return dir;
         }
 
-        private static bool IsDirectoryWritable(string dirPath)
+        public static string GetStoragePath()
+        {
+            return Path.Combine(GetStorageDirectory(), "notes.json");
+        }
+
+        private static void MigrateLegacyNotesIfNeeded(string targetPath)
         {
             try
             {
-                string probe = Path.Combine(dirPath, ".write_probe_" + Guid.NewGuid().ToString("N"));
-                File.WriteAllText(probe, "ok");
-                File.Delete(probe);
-                return true;
+                if (File.Exists(targetPath)) return;
+
+                string asmLocation = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                string exeDir = !string.IsNullOrEmpty(asmLocation)
+                    ? Path.GetDirectoryName(asmLocation)
+                    : AppDomain.CurrentDomain.BaseDirectory;
+                if (string.IsNullOrEmpty(exeDir)) return;
+
+                string legacyPath = Path.Combine(exeDir, "notes.json");
+                if (string.Equals(legacyPath, targetPath, StringComparison.OrdinalIgnoreCase)) return;
+
+                if (File.Exists(legacyPath))
+                {
+                    File.Copy(legacyPath, targetPath, false);
+                    try { File.Delete(legacyPath); } catch { }
+                }
             }
             catch
             {
-                return false;
             }
         }
 
@@ -221,6 +221,7 @@ namespace WindowsStickyNotes
             lock (_lock)
             {
                 string path = GetStoragePath();
+                MigrateLegacyNotesIfNeeded(path);
                 if (!File.Exists(path))
                 {
                     return null;
